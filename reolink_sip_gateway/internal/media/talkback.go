@@ -236,10 +236,11 @@ func openBaichuanTalkback(ctx context.Context, cfg config.Config, logger *slog.L
 		return nil, fmt.Errorf("connect Reolink Basic Service: %w", err)
 	}
 	cleanup := func() { _ = client.Close() }
-	session, err := client.StartTalk(setupCtx, uint8(cfg.NVRChannel))
+	channel := cfg.BaichuanChannel()
+	session, err := client.StartTalk(setupCtx, channel)
 	if err != nil {
 		cleanup()
-		return nil, fmt.Errorf("start Baichuan talk channel %d: %w", cfg.NVRChannel, err)
+		return nil, fmt.Errorf("start Baichuan talk channel %d: %w", channel, err)
 	}
 	if err := validateBaichuanTalkProfile(session.AudioType(), session.SamplePrecision(), session.SampleRate(), session.SamplesPerBlock()); err != nil {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -250,7 +251,7 @@ func openBaichuanTalkback(ctx context.Context, cfg config.Config, logger *slog.L
 	}
 	if logger != nil {
 		logger.Info("Baichuan live talk profile negotiated",
-			"channel", cfg.NVRChannel,
+			"channel", channel,
 			"duplex", session.Duplex(),
 			"mode", session.AudioStreamMode(),
 			"audio_type", session.AudioType(),
@@ -259,7 +260,7 @@ func openBaichuanTalkback(ctx context.Context, cfg config.Config, logger *slog.L
 			"samples_per_block", session.SamplesPerBlock(),
 			"bytes_per_block", session.BytesPerBlock())
 	}
-	return &baichuanTalkback{mode: cfg.EffectiveReolinkMode(), client: client, session: session, channel: cfg.NVRChannel, logger: logger, rtpInactivity: cfg.RTPInactivityTimeout()}, nil
+	return &baichuanTalkback{mode: cfg.EffectiveReolinkMode(), client: client, session: session, channel: int(channel), logger: logger, rtpInactivity: cfg.RTPInactivityTimeout()}, nil
 }
 
 func validateBaichuanTalkProfile(audioType string, precision, rate, samplesPerBlock int) error {

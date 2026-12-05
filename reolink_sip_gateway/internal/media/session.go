@@ -216,7 +216,7 @@ func (s *Session) Run(ctx context.Context) error {
 		bcReceiver, err = baichuanaudio.Open(runCtx, baichuanaudio.Config{
 			Host: s.cfg.ReolinkHost, Port: s.cfg.BaichuanPort,
 			Username: s.cfg.ReolinkUsername, Password: s.cfg.ReolinkPassword,
-			Channel: uint8(s.cfg.NVRChannel), Stream: stream,
+			Channel: s.cfg.BaichuanChannel(), Stream: stream,
 			OutputRate: g711SampleRate, FFmpegPath: s.cfg.FFmpegPath(),
 			Logger: s.logger, Debug: s.cfg.DebugEnabled(), Stats: &s.cameraAudio,
 		})

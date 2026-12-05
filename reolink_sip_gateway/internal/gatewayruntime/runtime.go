@@ -252,14 +252,13 @@ func Run(parent context.Context, cfg config.Config, options Options) error {
 		listener := &ha.Listener{Token: token, Routes: routeSubscriptions(routes), PollInterval: cfg.HAPollInterval(), Logger: logger, OnConnection: onConnection}
 		listen = listener.Run
 	case "baichuan":
-		channel := cfg.NVRChannel
-		if cfg.EffectiveReolinkMode() == "standalone" || cfg.EffectiveReolinkMode() == "direct" {
-			channel = 0
-		}
 		listener := &trigger.Baichuan{
 			Config:  baichuan.Config{Host: cfg.ReolinkHost, Port: cfg.BaichuanPort, Username: cfg.ReolinkUsername, Password: cfg.ReolinkPassword},
-			Channel: channel, RouteID: cfg.TriggerRouteID, Logger: logger, OnConnection: onConnection,
+			Channel: int(cfg.BaichuanChannel()), RouteID: cfg.TriggerRouteID, Logger: logger, OnConnection: onConnection,
 			OnDiagnostics: func(d trigger.Diagnostics) { store.Update(func(s *statuspkg.Snapshot) { s.TriggerEvents = d }) },
+		}
+		if cfg.EffectiveReolinkMode() == "nvr" {
+			listener.NVRSlot = cfg.NVRChannel + 1
 		}
 		listen = listener.Run
 	case "manual":

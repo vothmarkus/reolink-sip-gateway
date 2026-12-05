@@ -12,7 +12,7 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:label="@string/app_name"
+        android:label="${gatewayLabel}"
         android:usesCleartextTraffic="true"
         android:theme="@style/AppTheme">
         <activity

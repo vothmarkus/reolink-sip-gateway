@@ -162,6 +162,7 @@ public final class MainActivity extends Activity {
         field(camera, "reolink_password", "Reolink-Passwort", "", true);
         number(camera, "baichuan_port", "Basic-Service-Port", 9000, 1, 65535);
         channelGroup = group(); camera.addView(channelGroup); number(channelGroup, "nvr_channel", "NVR-Kanal (1 bis 256)", 1, 1, 256);
+        button(channelGroup, "NVR-Kanäle abrufen", v -> loadNvrSlots((Button) v));
         channelGroup.setVisibility(mode.getSelectedItemPosition() == 1 ? View.VISIBLE : View.GONE);
         mode.setOnItemSelectedListener(selected(() -> channelGroup.setVisibility(mode.getSelectedItemPosition() == 1 ? View.VISIBLE : View.GONE)));
         note(camera, "Basic Service an der Kamera aktivieren (normalerweise TCP 9000). Im direkten Modus die eigene Kamera-IP verwenden.");
@@ -216,6 +217,58 @@ public final class MainActivity extends Activity {
                     try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE), IMPORT); }
                     catch (Exception e) { toast("Dateiauswahl nicht verfügbar"); }
                 }).show());
+    }
+
+    private void loadNvrSlots(Button source) {
+        EditText hostField = fields.get("reolink_host");
+        EditText userField = fields.get("reolink_user");
+        EditText passwordField = fields.get("reolink_password");
+        EditText portField = fields.get("baichuan_port");
+        String host = hostField.getText().toString().trim();
+        String user = userField.getText().toString().trim();
+        String password = passwordField.getText().toString();
+        String portText = portField.getText().toString().trim();
+        int port;
+        try {
+            port = Integer.parseInt(portText);
+            if (port < 1 || port > 65535) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            toast("Basic-Service-Port muss zwischen 1 und 65535 liegen");
+            return;
+        }
+        source.setEnabled(false);
+        source.setText("NVR-Kanäle werden abgerufen …");
+        executor.execute(() -> {
+            try {
+                JSONArray slots = new JSONArray(Mobilebridge.discoverNVRSlots(host, port, user, password));
+                String[] labels = new String[slots.length()];
+                int[] numbers = new int[slots.length()];
+                for (int i = 0; i < slots.length(); i++) {
+                    JSONObject slot = slots.getJSONObject(i);
+                    numbers[i] = slot.getInt("number");
+                    String name = slot.optString("name");
+                    labels[i] = "Kanal " + numbers[i] + (name.isEmpty() ? "" : " · " + name);
+                }
+                runOnUiThread(() -> {
+                    if (isDestroyed() || mode.getSelectedItemPosition() != 1 || !source.isShown() ||
+                            !host.equals(hostField.getText().toString().trim()) ||
+                            !user.equals(userField.getText().toString().trim()) ||
+                            !password.equals(passwordField.getText().toString()) ||
+                            !portText.equals(portField.getText().toString().trim())) return;
+                    new AlertDialog.Builder(this).setTitle("Kanal der Türklingel auswählen")
+                            .setItems(labels, (dialog, index) -> fields.get("nvr_channel").setText(Integer.toString(numbers[index])))
+                            .setNegativeButton("Abbrechen", null).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> { if (!isDestroyed() && source.isShown()) toast(e.getMessage()); });
+            } finally {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    source.setText("NVR-Kanäle abrufen");
+                    source.setEnabled(true);
+                });
+            }
+        });
     }
 
     private void buildDiagnostics(LinearLayout root) {

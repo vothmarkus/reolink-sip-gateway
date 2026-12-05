@@ -36,6 +36,12 @@ func TestCalibrationStoreRoundTripAndFingerprint(t *testing.T) {
 	if _, err := Load(path, changed); err == nil {
 		t.Fatal("changed NVR channel must invalidate calibration")
 	}
+	changed = cfg
+	reportedID := uint8(7)
+	changed.NVRBaichuanChannel = &reportedID
+	if _, err := Load(path, changed); err == nil {
+		t.Fatal("a different Baichuan channel in the same NVR slot must invalidate calibration")
+	}
 	changed = cfg.WithResolvedReolinkMode("standalone")
 	if _, err := Load(path, changed); err == nil {
 		t.Fatal("changed media profile must invalidate calibration")

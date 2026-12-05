@@ -14,15 +14,40 @@ import (
 
 func TestParseVisitorEventsSeparatesChannelsAndIgnoresOtherEvents(t *testing.T) {
 	xml := `<body><AlarmEventList><AlarmEvent><channelId>0</channelId><status>MD,visitor</status></AlarmEvent><AlarmEvent><channelId>7</channelId><status>none</status></AlarmEvent><AlarmEvent><channelId>8</channelId><AItype>people</AItype></AlarmEvent><AlarmEvent><status>visitor</status></AlarmEvent><AlarmEvent><channelId>256</channelId><status>visitor</status></AlarmEvent><DayNightEvent><channelId>4</channelId><status>visitor</status></DayNightEvent><AlarmEvent><channelId>5</channelId><status>notvisitor</status></AlarmEvent></AlarmEventList></body>`
-	got, err := ParseAlarmEvents(xml)
+	got, err := (&Message{XML: xml}).AlarmEvents()
 	want := []AlarmEvent{{Channel: 0, Visitor: true}, {Channel: 7, Visitor: false}, {Channel: 5, Visitor: false}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("events=%+v, err=%v", got, err)
 	}
 	for _, invalid := range []string{"<body><AlarmEvent>", strings.Repeat("x", 128*1024+1)} {
-		if _, err := ParseAlarmEvents(invalid); err == nil {
+		if _, err := (&Message{XML: invalid}).AlarmEvents(); err == nil {
 			t.Fatal("invalid payload accepted")
 		}
+	}
+}
+
+func TestAlarmEventChannelFallback(t *testing.T) {
+	tests := []struct {
+		name   string
+		header uint8
+		xml    string
+		want   []AlarmEvent
+	}{
+		{"channel two in frame", 2, "<Event><status>visitor</status></Event>", []AlarmEvent{{Channel: 1, Visitor: true}}},
+		{"XML wins over header", 2, "<AlarmEvent><channelId>7</channelId><status>visitor</status></AlarmEvent>", []AlarmEvent{{Channel: 7, Visitor: true}}},
+		{"no channel on host push", 251, "<Event><status>visitor</status></Event>", nil},
+		{"unassigned header", 0, "<Event><status>visitor</status></Event>", nil},
+		{"invalid explicit channel", 2, "<Event><channelId>257</channelId><status>visitor</status></Event>", nil},
+		{"mixed bundle", 2, "<AlarmEvent><channelId>0</channelId><status>none</status></AlarmEvent><AlarmEvent><status>visitor</status></AlarmEvent>", []AlarmEvent{{Channel: 0}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			message := &Message{Header: Header{ChannelID: tt.header}, XML: "<body>" + tt.xml + "</body>"}
+			got, err := message.AlarmEvents()
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("events=%+v, err=%v, want=%+v", got, err, tt.want)
+			}
+		})
 	}
 }
 
@@ -102,7 +127,7 @@ func TestEventConnectionHandshakeVariants(t *testing.T) {
 						for i, want := range []bool{false, true} {
 							select {
 							case message := <-events:
-								alarms, err := ParseAlarmEvents(message.XML)
+								alarms, err := message.AlarmEvents()
 								if err != nil || len(alarms) != 1 || alarms[0].Visitor != want {
 									t.Fatalf("push %d lost/reordered: %v %v", i, alarms, err)
 								}
@@ -267,7 +292,7 @@ func TestEventSubscriptionReceivesPushBeforeAcknowledgment(t *testing.T) {
 	defer unsubscribe()
 	select {
 	case event := <-events:
-		alarms, err := ParseAlarmEvents(event.XML)
+		alarms, err := event.AlarmEvents()
 		if err != nil || len(alarms) != 1 || alarms[0].Channel != 1 || !alarms[0].Visitor {
 			t.Fatalf("alarms=%+v, err=%v", alarms, err)
 		}

@@ -2,6 +2,8 @@ plugins {
     id("com.android.application")
 }
 
+val parallelInstall = providers.gradleProperty("reolinkParallelInstall").isPresent
+
 android {
     namespace = "de.vothmarkus.reolinksip"
     compileSdk = 36
@@ -10,8 +12,9 @@ android {
         applicationId = "de.vothmarkus.reolinksip"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.0"
+        versionCode = 8
+        versionName = "1.0.1"
+        manifestPlaceholders["gatewayLabel"] = "@string/app_name"
     }
 
     buildFeatures { buildConfig = true }
@@ -25,6 +28,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (parallelInstall) {
+                applicationIdSuffix = ".nvrtest"
+                manifestPlaceholders["gatewayLabel"] = "@string/app_name_nvr_test"
+            }
+        }
         release {
             isMinifyEnabled = false
         }

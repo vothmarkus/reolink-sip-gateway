@@ -186,7 +186,7 @@ func (c *pcmCollector) slice(from, to int) []int16 {
 func MeasureAcousticLatency(parent context.Context, cfg config.Config, logger *slog.Logger) (LatencyResult, error) {
 	result := LatencyResult{
 		ReceiveMode: cfg.ReceiveMode(),
-		Channel:     cfg.NVRChannel,
+		Channel:     int(cfg.BaichuanChannel()),
 		SampleRate:  latencyCaptureRate,
 	}
 	// Only RTSP capture needs an executable. Baichuan selects its decoder from
@@ -260,7 +260,7 @@ func MeasureAcousticLatency(parent context.Context, cfg config.Config, logger *s
 		if err != nil {
 			return result, fmt.Errorf("connect Baichuan for latency calibration: %w", err)
 		}
-		session, err := client.StartTalk(ctx, uint8(cfg.NVRChannel))
+		session, err := client.StartTalk(ctx, cfg.BaichuanChannel())
 		if err != nil {
 			_ = client.Close()
 			return result, fmt.Errorf("start Baichuan talk for latency calibration: %w", err)
@@ -316,7 +316,7 @@ func MeasureAcousticLatency(parent context.Context, cfg config.Config, logger *s
 	baseline := collector.len()
 	if logger != nil {
 		logger.Warn("automatic acoustic latency calibration marker starting; a coded speech-band marker will be audible at the doorbell",
-			"mode", cfg.EffectiveReolinkMode(), "talk_path", markerPath, "channel", cfg.NVRChannel, "duration", latencyMarkerDuration,
+			"mode", cfg.EffectiveReolinkMode(), "talk_path", markerPath, "channel", result.Channel, "duration", latencyMarkerDuration,
 			"frequency_min_hz", latencyMarkerFrequencies[0], "frequency_max_hz", latencyMarkerFrequencies[len(latencyMarkerFrequencies)-1],
 			"receive_mode", cfg.ReceiveMode(), "receive_details", result.ReceiveDetails)
 	}
@@ -395,7 +395,7 @@ func startBaichuanLatencyCapture(parent context.Context, cfg config.Config, logg
 	receiver, err := baichuanaudio.Open(ctx, baichuanaudio.Config{
 		Host: cfg.ReolinkHost, Port: cfg.BaichuanPort,
 		Username: cfg.ReolinkUsername, Password: cfg.ReolinkPassword,
-		Channel: uint8(cfg.NVRChannel), Stream: stream,
+		Channel: cfg.BaichuanChannel(), Stream: stream,
 		OutputRate: latencyCaptureRate, FFmpegPath: cfg.FFmpegPath(),
 		Logger: logger, Debug: cfg.DebugEnabled(),
 	})

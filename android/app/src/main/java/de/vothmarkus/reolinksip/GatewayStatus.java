@@ -28,6 +28,14 @@ final class GatewayStatus {
                     text.append("\nKameraereignisse: ").append(events.optLong("messages"))
                             .append(" · Klingelsignale: ").append(events.optLong("visitor_states"))
                             .append(" · Auslösungen: ").append(events.optLong("emitted"));
+                    int slot = events.optInt("nvr_slot");
+                    if (slot > 0) {
+                        text.append("\nNVR-Kanal ").append(slot).append(" · Baichuan-ID ").append(events.optInt("channel_id"));
+                        int visitorChannel = events.optInt("last_visitor_channel_id", -1);
+                        if (visitorChannel >= 0) {
+                            text.append("\nLetztes Klingelsignal vom NVR: Baichuan-ID ").append(visitorChannel);
+                        }
+                    }
                 }
                 text.append("\nSIP Tür: ").append(passive ? "im Passivmodus aus" :
                         !sip.optBoolean("door_call_enabled") ? "deaktiviert" : sip.optBoolean("door_registered") ? "registriert" : "nicht registriert");

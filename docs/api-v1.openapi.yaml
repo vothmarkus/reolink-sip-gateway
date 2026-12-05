@@ -324,12 +324,27 @@ components:
         messages:
           type: integer
           minimum: 0
+        nvr_slot:
+          type: integer
+          minimum: 1
+          maximum: 256
+          description: Configured one-based slot when the listener is in NVR mode.
+        channel_id:
+          type: integer
+          minimum: 0
+          maximum: 255
+          description: Baichuan channel ID used to filter incoming events.
         channel_events:
           type: integer
           minimum: 0
         visitor_states:
           type: integer
           minimum: 0
+        last_visitor_channel_id:
+          type: integer
+          minimum: 0
+          maximum: 255
+          description: Last Baichuan channel ID to report an active visitor state, including unselected channels.
         emitted:
           type: integer
           minimum: 0
@@ -343,7 +358,7 @@ components:
           type: integer
           minimum: 0
           maximum: 255
-          description: Last parsed zero-based channel; meaningful after channel events arrive.
+          description: Last parsed Baichuan channel ID, including unselected channels.
         last_message_at:
           type: string
           format: date-time

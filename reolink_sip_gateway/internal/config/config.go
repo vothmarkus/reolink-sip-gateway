@@ -91,6 +91,7 @@ type Config struct {
 	ReolinkMode                    string      `json:"reolink_mode"`
 	BaichuanPort                   int         `json:"baichuan_port"`
 	NVRChannel                     int         `json:"nvr_channel"`
+	NVRBaichuanChannel             *uint8      `json:"-"`
 	FritzFonLiveImageEnabled       bool        `json:"fritzfon_live_image_enabled"`
 	EchoCancellationEnabled        bool        `json:"echo_cancellation_enabled"`
 	EchoCancellationSearchWindowMS int         `json:"echo_cancellation_search_window_ms"`
@@ -736,6 +737,21 @@ func (c Config) EffectiveReolinkMode() string {
 	}
 	return c.ReolinkMode
 }
+
+// BaichuanChannel returns the recorder's channel ID when it publishes a
+// mapping. NVRChannel remains the original zero-based slot for RTSP and CGI.
+func (c Config) BaichuanChannel() uint8 {
+	switch c.EffectiveReolinkMode() {
+	case "nvr":
+		if c.NVRBaichuanChannel != nil {
+			return *c.NVRBaichuanChannel
+		}
+	case "direct", "standalone":
+		return 0
+	}
+	return uint8(c.NVRChannel)
+}
+
 func (c Config) WithResolvedReolinkMode(mode string) Config {
 	c.ResolvedReolinkMode = strings.ToLower(strings.TrimSpace(mode))
 	if c.ResolvedReolinkMode == "direct" {

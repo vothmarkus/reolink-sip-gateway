@@ -275,6 +275,13 @@ generated into the source repository.
 
 ## Device acceptance test
 
+For NVR mode, open **Einstellungen → Kamera → NVR-Kanäle abrufen** and select
+the doorbell by its name. You can also enter the recorder's one-based channel
+number. When the NVR reports a slot-to-ID map, the gateway uses that Baichuan
+ID for visitor events, both audio directions and the acoustic measurement.
+The **Diagnose** tab shows both the selected slot and the ID that sent the most
+recent visitor event.
+
 1. Install the APK. For a signature-conflict error, follow the note above.
 2. Select **Kamera direkt (ohne NVR)**, enter camera IP/credentials/Basic-Service
    port and an explicit SIP registrar address (which need not be the router).

@@ -43,6 +43,15 @@ type Client struct {
 }
 
 func Dial(ctx context.Context, cfg Config) (*Client, error) {
+	c, err := dial(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	c.startReading()
+	return c, nil
+}
+
+func dial(ctx context.Context, cfg Config) (*Client, error) {
 	cfg = cfg.normalized()
 	host := cfg.Host
 	if _, _, err := net.SplitHostPort(host); err != nil {
@@ -62,9 +71,12 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 		subs:          make(map[uint32]map[*subscription]struct{}),
 		closed:        make(chan struct{}),
 	}
+	return c, nil
+}
+
+func (c *Client) startReading() {
 	c.wg.Add(1)
 	go c.readLoop()
-	return c, nil
 }
 
 func (c *Client) readLoop() {

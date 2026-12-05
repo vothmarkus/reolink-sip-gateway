@@ -92,6 +92,16 @@ public class ConfigStoreTest {
         assertTrue(GatewayStatus.pollAge(1000, 12000).contains("Aktualisierung ausstehend"));
         assertTrue(GatewayStatus.pollAge(0, 1000).contains("noch keine Antwort"));
     }
+    @Test public void nvrDiagnosticsShowTheSlotAndActualBaichuanChannel() throws Exception {
+        JSONObject events = new JSONObject().put("nvr_slot", 2).put("channel_id", 7)
+                .put("visitor_states", 1).put("emitted", 1).put("last_visitor_channel_id", 7);
+        JSONObject gateway = new JSONObject().put("trigger_connected", true).put("trigger_events", events);
+        JSONObject state = new JSONObject().put("gateway", gateway).put("sip", new JSONObject()).put("call", new JSONObject());
+        String summary = GatewayStatus.summary("", state.toString(), "");
+        assertTrue(summary.contains("NVR-Kanal 2 · Baichuan-ID 7"));
+        assertTrue(summary.contains("Letztes Klingelsignal vom NVR: Baichuan-ID 7"));
+        assertTrue(summary.contains("Klingelsignale: 1 · Auslösungen: 1"));
+    }
     @Test public void measurementFallbackIsSeparateFromWebRTCProcessing() throws Exception {
         JSONObject echo = new JSONObject().put("available", true).put("capture_frames", 1000)
                 .put("render_frames", 1050).put("missing_render_frames", 145).put("erle_valid", false);

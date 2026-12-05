@@ -178,6 +178,9 @@ func Start(raw, dataDir string, audio PlatformAudio, listener Listener) (*Gatewa
 				_ = imageSrv.Close()
 			}
 		}()
+		if cfg.ReolinkMode == "nvr" && (!cfg.DryRun || cfg.TriggerSource == "baichuan") {
+			cfg = resolveNVRChannel(ctx, cfg)
+		}
 		err := gatewayruntime.Run(ctx, cfg, gatewayruntime.Options{
 			Publish: func(handler http.Handler) {
 				serve := func(ln net.Listener, h http.Handler, image bool) {

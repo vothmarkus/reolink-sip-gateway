@@ -22,9 +22,13 @@ type Record struct {
 }
 
 func Fingerprint(cfg config.Config) string {
-	return fmt.Sprintf("%s|%s|rtsp:%d|path:%s|bc:%d|ch:%d",
+	key := fmt.Sprintf("%s|%s|rtsp:%d|path:%s|bc:%d|ch:%d",
 		cfg.ReolinkHost, cfg.EffectiveReolinkMode(), cfg.ReolinkRTSPPort,
 		cfg.ReolinkStreamPath, cfg.BaichuanPort, cfg.NVRChannel)
+	if cfg.NVRBaichuanChannel != nil && int(cfg.BaichuanChannel()) != cfg.NVRChannel {
+		key += fmt.Sprintf("|baichuan_channel=%d", cfg.BaichuanChannel())
+	}
+	return key
 }
 
 func Load(path string, cfg config.Config) (Record, error) {

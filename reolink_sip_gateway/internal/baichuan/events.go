@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -40,7 +41,7 @@ func (c *Client) SubscribeEvents(ctx context.Context) (<-chan *Message, func(), 
 			unsubscribe()
 			return nil, nil, requestErr
 		case msg := <-witness:
-			alarms, err := ParseAlarmEvents(msg.XML)
+			alarms, err := msg.AlarmEvents()
 			if err == nil && len(alarms) > 0 {
 				if err := ctx.Err(); err != nil {
 					unsubscribe()
@@ -84,40 +85,63 @@ type AlarmEvent struct {
 	Visitor bool
 }
 
-// ParseAlarmEvents ignores motion/AI-only messages and refuses to guess a channel.
-// Reolink XML channelId is zero-based, including on an NVR.
-func ParseAlarmEvents(body string) ([]AlarmEvent, error) {
+// AlarmEvents prefers the XML channel ID. An individual event may instead
+// carry its channel in the one-based frame header. Host-wide pushes can bundle
+// several cameras and do not identify a channel in their header.
+func (m *Message) AlarmEvents() ([]AlarmEvent, error) {
+	fallback := -1
+	if m.Header.ChannelID > 0 && m.Header.ChannelID < hostControlChannel {
+		fallback = int(m.Header.ChannelID) - 1
+	}
+	return parseAlarmEvents(m.XML, fallback)
+}
+
+func parseAlarmEvents(body string, fallback int) ([]AlarmEvent, error) {
 	if len(body) > 128*1024 {
 		return nil, errors.New("alarm XML exceeds 128 KiB")
 	}
 	decoder := xml.NewDecoder(strings.NewReader(body))
 	var events []AlarmEvent
+	var anonymous *AlarmEvent
+	entries := 0
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
+			if entries == 1 && anonymous != nil {
+				events = append(events, *anonymous)
+			}
 			return events, nil
 		}
 		if err != nil {
 			return nil, errors.New("invalid alarm XML")
 		}
 		start, ok := token.(xml.StartElement)
-		if !ok || start.Name.Local != "AlarmEvent" {
+		if !ok || (start.Name.Local != "AlarmEvent" && start.Name.Local != "Event") {
 			continue
 		}
+		entries++
 		var alarm struct {
-			Channel *int    `xml:"channelId"`
+			Channel *string `xml:"channelId"`
 			Status  *string `xml:"status"`
 		}
 		if err := decoder.DecodeElement(&alarm, &start); err != nil {
 			return nil, errors.New("invalid alarm event")
 		}
-		if alarm.Channel == nil || *alarm.Channel < 0 || *alarm.Channel > 255 || alarm.Status == nil {
+		if alarm.Status == nil {
 			continue
 		}
 		visitor := false
 		for _, state := range strings.FieldsFunc(*alarm.Status, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",;|", r) }) {
 			visitor = visitor || strings.EqualFold(state, "visitor")
 		}
-		events = append(events, AlarmEvent{Channel: *alarm.Channel, Visitor: visitor})
+		if alarm.Channel == nil {
+			if fallback >= 0 {
+				anonymous = &AlarmEvent{Channel: fallback, Visitor: visitor}
+			}
+			continue
+		}
+		if channel, err := strconv.Atoi(strings.TrimSpace(*alarm.Channel)); err == nil && channel >= 0 && channel <= 255 {
+			events = append(events, AlarmEvent{Channel: channel, Visitor: visitor})
+		}
 	}
 }

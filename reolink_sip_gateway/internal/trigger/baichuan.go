@@ -14,6 +14,7 @@ import (
 type Baichuan struct {
 	Config        baichuan.Config
 	Channel       int
+	NVRSlot       int
 	RouteID       string
 	Logger        *slog.Logger
 	OnConnection  func(bool)
@@ -34,8 +35,11 @@ type Diagnostics struct {
 	LastErrorAt           *time.Time `json:"last_error_at,omitempty"`
 	NextRetryAt           *time.Time `json:"next_retry_at,omitempty"`
 	Messages              uint64     `json:"messages"`
+	NVRSlot               int        `json:"nvr_slot,omitempty"`
+	ChannelID             int        `json:"channel_id"`
 	ChannelEvents         uint64     `json:"channel_events"`
 	VisitorStates         uint64     `json:"visitor_states"`
+	LastVisitorChannelID  *int       `json:"last_visitor_channel_id,omitempty"`
 	Emitted               uint64     `json:"emitted"`
 	InvalidMessages       uint64     `json:"invalid_messages"`
 	InitialActiveStates   uint64     `json:"initial_active_states"`
@@ -45,6 +49,8 @@ type Diagnostics struct {
 
 func (l *Baichuan) Run(ctx context.Context, out chan<- Event) error {
 	defer l.setStage("stopped")
+	l.diagnostics.NVRSlot = l.NVRSlot
+	l.diagnostics.ChannelID = l.Channel
 	backoff := time.Second
 	for ctx.Err() == nil {
 		started := time.Now()
@@ -115,8 +121,12 @@ func (l *Baichuan) session(ctx context.Context, out chan<- Event) error {
 	if l.OnConnection != nil {
 		l.OnConnection(true)
 	}
+	slot := l.NVRSlot
+	if slot == 0 {
+		slot = l.Channel + 1
+	}
 	if l.Logger != nil {
-		l.Logger.Info("Reolink visitor subscription ready", "channel", l.Channel+1)
+		l.Logger.Info("Reolink visitor subscription ready", "slot", slot, "baichuan_channel_id", l.Channel)
 	}
 	renew := time.NewTicker(30 * time.Second)
 	defer renew.Stop()
@@ -146,7 +156,7 @@ func (l *Baichuan) session(ctx context.Context, out chan<- Event) error {
 			now := time.Now()
 			l.diagnostics.Messages++
 			l.diagnostics.LastMessageAt = &now
-			alarms, err := baichuan.ParseAlarmEvents(message.XML)
+			alarms, err := message.AlarmEvents()
 			if err != nil {
 				l.diagnostics.InvalidMessages++
 				if l.Logger != nil {
@@ -155,6 +165,10 @@ func (l *Baichuan) session(ctx context.Context, out chan<- Event) error {
 			}
 			for _, alarm := range alarms {
 				l.diagnostics.LastChannel = alarm.Channel
+				if alarm.Visitor {
+					channel := alarm.Channel
+					l.diagnostics.LastVisitorChannelID = &channel
+				}
 				if alarm.Channel != l.Channel {
 					continue
 				}
@@ -169,7 +183,7 @@ func (l *Baichuan) session(ctx context.Context, out chan<- Event) error {
 					continue
 				}
 				select {
-				case out <- Event{RouteID: l.RouteID, EntityID: fmt.Sprintf("reolink.channel.%d.visitor", l.Channel+1)}:
+				case out <- Event{RouteID: l.RouteID, EntityID: fmt.Sprintf("reolink.channel.%d.visitor", slot)}:
 					l.diagnostics.Emitted++
 				case <-ctx.Done():
 					return ctx.Err()
