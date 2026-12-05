@@ -275,6 +275,11 @@ generated into the source repository.
 
 ## Device acceptance test
 
+The 1.0.2 NVR regression tests send a doorbell push through the Android gateway
+with live images disabled. For nonzero Baichuan channel IDs, the media
+connection tries recorder-level login and falls back to the legacy login when
+needed. Each preview accepts audio from the selected Baichuan channel.
+
 For NVR mode, open **Einstellungen → Kamera → NVR-Kanäle abrufen** and select
 the doorbell by its name. You can also enter the recorder's one-based channel
 number. When the NVR reports a slot-to-ID map, the gateway uses that Baichuan

@@ -17,6 +17,56 @@ type testWireRequest struct {
 	Body      []byte
 }
 
+func TestDialMediaUsesLegacyLoginWhenRecorderScopeIsUnavailable(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	attempts := make(chan uint8, 2)
+	done := make(chan error, 1)
+	go func() {
+		for i := 0; i < 2; i++ {
+			conn, err := listener.Accept()
+			if err != nil {
+				done <- err
+				return
+			}
+			_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+			req, err := readTestRequest(conn)
+			_ = conn.Close()
+			if err != nil || req.Header.MsgID != msgIDLogin {
+				done <- fmt.Errorf("attempt %d: unexpected request %+v (%v)", i+1, req.Header, err)
+				return
+			}
+			attempts <- req.Header.ChannelID
+		}
+		done <- nil
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	client, err := DialMedia(ctx, Config{Host: listener.Addr().String(), Username: "admin", Password: "secret"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	// Sending the first media command authenticates the legacy connection.
+	if _, err := client.PreferredTalkAudioProfile(ctx, 1); err == nil {
+		t.Fatal("expected the test server to close the legacy handshake")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("legacy login was not attempted")
+	}
+	if first, second := <-attempts, <-attempts; first != hostControlChannel || second != 0 {
+		t.Fatalf("unexpected login channels in order: %d, %d", first, second)
+	}
+}
+
 func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -40,12 +90,12 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 			serverErr <- err
 			return
 		}
-		if req.Header.MsgID != msgIDLogin || req.Header.Class != classLegacy || req.Header.ResponseCode != 0xDC12 {
+		if req.Header.MsgID != msgIDLogin || req.Header.Class != classLegacy || req.Header.ResponseCode != 0xDC12 || req.Header.ChannelID != hostControlChannel {
 			serverErr <- fmt.Errorf("unexpected nonce request header: %+v", req.Header)
 			return
 		}
 		nonceXML := []byte(`<?xml version="1.0" encoding="UTF-8"?><body><Encryption version="1.1"><type>AES</type><nonce>` + nonce + `</nonce></Encryption></body>`)
-		if err := writeTestResponse(conn, Header{MsgID: msgIDLogin, MsgNum: req.Header.MsgNum, ResponseCode: 0xDD02, Class: classModern}, nil, nonceXML, EncryptionBC, [16]byte{}, false); err != nil {
+		if err := writeTestResponse(conn, Header{MsgID: msgIDLogin, ChannelID: hostControlChannel, MsgNum: req.Header.MsgNum, ResponseCode: 0xDD02, Class: classModern}, nil, nonceXML, EncryptionBC, [16]byte{}, false); err != nil {
 			serverErr <- err
 			return
 		}
@@ -55,7 +105,7 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 			serverErr <- err
 			return
 		}
-		if req.Header.MsgID != msgIDLogin || req.Header.Class != classModernWithOffset {
+		if req.Header.MsgID != msgIDLogin || req.Header.Class != classModernWithOffset || req.Header.ChannelID != hostControlChannel {
 			serverErr <- fmt.Errorf("unexpected login request: %+v", req.Header)
 			return
 		}
@@ -64,7 +114,7 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 			serverErr <- fmt.Errorf("login hashes missing from request XML: %q", loginXML)
 			return
 		}
-		if err := writeTestResponse(conn, Header{MsgID: msgIDLogin, MsgNum: req.Header.MsgNum, ResponseCode: 200, Class: classModernWithOffset}, nil, nil, EncryptionAES, aesKey, true); err != nil {
+		if err := writeTestResponse(conn, Header{MsgID: msgIDLogin, ChannelID: hostControlChannel, MsgNum: req.Header.MsgNum, ResponseCode: 200, Class: classModernWithOffset}, nil, nil, EncryptionAES, aesKey, true); err != nil {
 			serverErr <- err
 			return
 		}
@@ -99,7 +149,8 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 			return
 		}
 		cfgXML := string(decryptXML(req.Header.ChannelID, req.Body, EncryptionAES, aesKey, true))
-		if !strings.Contains(cfgXML, "<audioType>adpcm</audioType>") || !strings.Contains(cfgXML, "<lengthPerEncoder>1024</lengthPerEncoder>") {
+		if !strings.Contains(cfgXML, "<channelId>1</channelId>") || !strings.Contains(cfgXML, "<audioType>adpcm</audioType>") ||
+			!strings.Contains(cfgXML, "<lengthPerEncoder>1024</lengthPerEncoder>") {
 			serverErr <- fmt.Errorf("unexpected talk config XML: %q", cfgXML)
 			return
 		}
@@ -118,7 +169,7 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 			return
 		}
 		extPlain = decryptXML(req.Header.ChannelID, req.Extension, EncryptionAES, aesKey, true)
-		if !strings.Contains(string(extPlain), "<binaryData>1</binaryData>") {
+		if !strings.Contains(string(extPlain), "<binaryData>1</binaryData>") || !strings.Contains(string(extPlain), "<channelId>1</channelId>") {
 			serverErr <- fmt.Errorf("binary extension missing: %q", extPlain)
 			return
 		}
@@ -146,7 +197,7 @@ func TestClientTalkRoundTripAgainstMockNVR(t *testing.T) {
 	addr := ln.Addr().(*net.TCPAddr)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	client, err := Dial(ctx, Config{Host: "127.0.0.1", Port: addr.Port, Username: "admin", Password: "secret", Timeout: time.Second})
+	client, err := DialMedia(ctx, Config{Host: "127.0.0.1", Port: addr.Port, Username: "admin", Password: "secret", Timeout: time.Second}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +333,8 @@ func TestClientPreviewReceivesBinaryMediaAgainstMockNVR(t *testing.T) {
 			return
 		}
 		previewXML := string(decryptXML(req.Header.ChannelID, req.Body, EncryptionAES, aesKey, true))
-		if !strings.Contains(previewXML, "<handle>256</handle>") || !strings.Contains(previewXML, "<streamType>subStream</streamType>") {
+		if !strings.Contains(previewXML, "<channelId>1</channelId>") || !strings.Contains(previewXML, "<handle>256</handle>") ||
+			!strings.Contains(previewXML, "<streamType>subStream</streamType>") {
 			serverErr <- fmt.Errorf("unexpected preview XML: %q", previewXML)
 			return
 		}
@@ -297,6 +349,18 @@ func TestClientPreviewReceivesBinaryMediaAgainstMockNVR(t *testing.T) {
 			return
 		}
 		block := make([]byte, 516)
+		// The NVR also sends audio from channel 1, using the same profile.
+		otherExtension, err := buildTalkExtension(0, true)
+		if err != nil {
+			serverErr <- err
+			return
+		}
+		binary.LittleEndian.PutUint16(block[0:2], 999)
+		otherMedia := serializeTalkADPCMBlock(block, 6)
+		if err := writeTestBinaryResponse(conn, Header{MsgID: msgIDVideo, ChannelID: 0, StreamType: 1, MsgNum: 499, ResponseCode: 200, Class: classModernWithOffset}, otherExtension, otherMedia, EncryptionAES, aesKey, true); err != nil {
+			serverErr <- err
+			return
+		}
 		binary.LittleEndian.PutUint16(block[0:2], uint16(int16(123)))
 		block[2] = 10
 		adpcmMedia := serializeTalkADPCMBlock(block, 7)

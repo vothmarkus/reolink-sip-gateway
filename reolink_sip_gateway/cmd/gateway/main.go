@@ -353,7 +353,9 @@ func runGateway(parent context.Context, cfg config.Config, options gatewayRuntim
 				logger.Warn("call-route trigger ignored because a call is active", "route", route.ID)
 				continue
 			}
-			startLiveImagePrewarm(ctx, liveImageCatalog, logger.With("component", "fritzfon_live_image"))
+			if liveImageCatalog != nil {
+				startLiveImagePrewarm(ctx, liveImageCatalog, logger.With("component", "fritzfon_live_image"))
+			}
 		case incoming := <-incomingCalls:
 			if incoming == nil {
 				continue

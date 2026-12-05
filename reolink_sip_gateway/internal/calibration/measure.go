@@ -252,18 +252,19 @@ func MeasureAcousticLatency(parent context.Context, cfg config.Config, logger *s
 	)
 	switch cfg.EffectiveReolinkMode() {
 	case "nvr", "direct":
-		client, err := baichuan.Dial(ctx, baichuan.Config{
+		channel := cfg.BaichuanChannel()
+		client, err := baichuan.DialMedia(ctx, baichuan.Config{
 			Host: cfg.ReolinkHost, Port: cfg.BaichuanPort,
 			Username: cfg.ReolinkUsername, Password: cfg.ReolinkPassword,
 			Timeout: 10 * time.Second,
-		})
+		}, channel)
 		if err != nil {
 			return result, fmt.Errorf("connect Baichuan for latency calibration: %w", err)
 		}
-		session, err := client.StartTalk(ctx, cfg.BaichuanChannel())
+		session, err := client.StartTalk(ctx, channel)
 		if err != nil {
 			_ = client.Close()
-			return result, fmt.Errorf("start Baichuan talk for latency calibration: %w", err)
+			return result, fmt.Errorf("start Baichuan talk for latency calibration on channel ID %d: %w", channel, err)
 		}
 		if session.SampleRate() <= 0 || session.SamplesPerBlock() < 2 || session.SamplesPerBlock()%2 != 0 || !strings.EqualFold(session.AudioType(), "adpcm") {
 			closeCtx, closeCancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -430,7 +431,7 @@ func startBaichuanLatencyCapture(parent context.Context, cfg config.Config, logg
 	case <-readyTimer.C:
 		receiver.Close()
 		cancel()
-		return nil, info, errors.New("timed out waiting for Baichuan preview audio")
+		return nil, info, fmt.Errorf("timed out waiting for Baichuan preview audio on channel ID %d", cfg.BaichuanChannel())
 	case <-ctx.Done():
 		if !readyTimer.Stop() {
 			<-readyTimer.C

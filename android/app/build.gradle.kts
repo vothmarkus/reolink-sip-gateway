@@ -12,8 +12,8 @@ android {
         applicationId = "de.vothmarkus.reolinksip"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.0.1"
+        versionCode = 9
+        versionName = "1.0.2"
         manifestPlaceholders["gatewayLabel"] = "@string/app_name"
     }
 

@@ -29,6 +29,13 @@ type closeState struct {
 	mu  sync.Mutex
 }
 
+func (m *Message) fromChannel(channel uint8) bool {
+	if m.ExtensionMeta != nil && m.ExtensionMeta.ChannelID != nil {
+		return *m.ExtensionMeta.ChannelID == int(channel)
+	}
+	return m.Header.ChannelID == channel
+}
+
 func (s *closeState) set(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

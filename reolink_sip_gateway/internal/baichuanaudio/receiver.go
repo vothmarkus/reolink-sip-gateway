@@ -77,9 +77,9 @@ func Open(parent context.Context, cfg Config) (*Receiver, error) {
 		cfg.Stream = baichuan.StreamSub
 	}
 	ctx, cancel := context.WithCancel(parent)
-	client, err := baichuan.Dial(ctx, baichuan.Config{
+	client, err := baichuan.DialMedia(ctx, baichuan.Config{
 		Host: cfg.Host, Port: cfg.Port, Username: cfg.Username, Password: cfg.Password, Timeout: 10 * time.Second,
-	})
+	}, cfg.Channel)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("connect Baichuan preview: %w", err)
@@ -102,7 +102,7 @@ func Open(parent context.Context, cfg Config) (*Receiver, error) {
 	if err != nil {
 		_ = client.Close()
 		cancel()
-		return nil, fmt.Errorf("start Baichuan preview: %w", err)
+		return nil, fmt.Errorf("start Baichuan preview on channel ID %d: %w", cfg.Channel, err)
 	}
 	r := &Receiver{
 		pcm: make(chan []int16, maxPCMQueueChunks), ready: make(chan Info, 1), done: make(chan error, 1),

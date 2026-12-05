@@ -51,6 +51,32 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 	return c, nil
 }
 
+// DialMedia authenticates media on a secondary camera at recorder scope.
+// Firmware that rejects recorder-scope login can still use the legacy login.
+// The preview and talk commands carry the selected camera ID in either case.
+func DialMedia(ctx context.Context, cfg Config, channel uint8) (*Client, error) {
+	if channel == 0 || cfg.ControlChannel != 0 {
+		return Dial(ctx, cfg)
+	}
+	hostConfig := cfg
+	hostConfig.ControlChannel = hostControlChannel
+	client, err := Dial(ctx, hostConfig)
+	if err != nil {
+		return nil, err
+	}
+	loginCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	err = client.Login(loginCtx)
+	cancel()
+	if err == nil {
+		return client, nil
+	}
+	_ = client.Close()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return Dial(ctx, cfg)
+}
+
 func dial(ctx context.Context, cfg Config) (*Client, error) {
 	cfg = cfg.normalized()
 	host := cfg.Host
@@ -299,7 +325,7 @@ func (c *Client) startPreview(ctx context.Context, channel uint8, stream Stream,
 				if msg == nil || !msg.Binary || len(msg.Payload) == 0 {
 					continue
 				}
-				if msg.Header.StreamType != streamType {
+				if msg.Header.StreamType != streamType || !msg.fromChannel(channel) {
 					continue
 				}
 				parsed, err := parser.Append(msg.Payload)

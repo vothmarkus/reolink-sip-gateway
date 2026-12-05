@@ -254,7 +254,7 @@ func (s *Session) Run(ctx context.Context) error {
 			cleanupReceive()
 			s.closeTalkback(talkback)
 			st := s.CameraAudio()
-			return fmt.Errorf("no decoded Baichuan camera audio within 10 seconds (camera packets=%d, PCM samples=%d)", st.Packets, st.PCMSamples)
+			return fmt.Errorf("no decoded Baichuan camera audio on channel ID %d within 10 seconds (camera packets=%d, PCM samples=%d)", s.cfg.BaichuanChannel(), st.Packets, st.PCMSamples)
 		case <-runCtx.Done():
 			if !readyTimer.Stop() {
 				<-readyTimer.C

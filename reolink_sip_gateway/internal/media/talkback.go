@@ -227,16 +227,16 @@ func openRTSPTalkback(ctx context.Context, cfg config.Config, logger *slog.Logge
 func openBaichuanTalkback(ctx context.Context, cfg config.Config, logger *slog.Logger) (talkbackTransport, error) {
 	setupCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	client, err := baichuan.Dial(setupCtx, baichuan.Config{
+	channel := cfg.BaichuanChannel()
+	client, err := baichuan.DialMedia(setupCtx, baichuan.Config{
 		Host: cfg.ReolinkHost, Port: cfg.BaichuanPort,
 		Username: cfg.ReolinkUsername, Password: cfg.ReolinkPassword,
 		Timeout: 10 * time.Second,
-	})
+	}, channel)
 	if err != nil {
 		return nil, fmt.Errorf("connect Reolink Basic Service: %w", err)
 	}
 	cleanup := func() { _ = client.Close() }
-	channel := cfg.BaichuanChannel()
 	session, err := client.StartTalk(setupCtx, channel)
 	if err != nil {
 		cleanup()
